@@ -1,0 +1,19 @@
+# The live database (every scan) stays on each PC. The ready-loaded starter copy is in data/.
+/tracker.db
+/tracker-backup-*.db
+*.db-wal
+*.db-shm
+*.db-journal
+
+# Python
+__pycache__/
+*.pyc
+.venv/
+venv/
+
+# Editors / OS
+.vscode/
+.idea/
+Thumbs.db
+desktop.ini
+.claude/settings.local.json
