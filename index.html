@@ -1,0 +1,803 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>SW Tracker</title>
+<style>
+  :root {
+    --bg:#f3f5f4; --card:#ffffff; --ink:#15201b; --soft:#5a6560; --faint:#8a948f; --line:#dce2df; --line2:#eef1ef;
+    --accent:#17604b; --accent-ink:#ffffff; --accent-soft:#e2efe9; --track:#e6ebe8;
+    --ok:#dcf2e3; --ok-ink:#0f5128; --warn:#fff0c4; --warn-ink:#674300; --error:#fbd9d4; --error-ink:#8a190e;
+    --info:#e7eef7; --info-ink:#1d3f66; --idle:#eef1ef; --idle-ink:#4c5652;
+    --radius:10px; --shadow:0 1px 2px rgba(20,32,27,.06), 0 2px 8px rgba(20,32,27,.04);
+  }
+  * { box-sizing:border-box; }
+  html, body { margin:0; }
+  body { font:16px/1.45 "Segoe UI", system-ui, -apple-system, sans-serif; color:var(--ink); background:var(--bg); }
+  button, input, select { font:inherit; color:inherit; }
+  :focus-visible { outline:3px solid #5fb497; outline-offset:2px; }
+  [hidden] { display:none !important; }
+
+  /* top bar */
+  .top { position:sticky; top:0; z-index:5; display:flex; align-items:center; gap:18px; flex-wrap:wrap;
+         padding:10px 22px; background:var(--card); border-bottom:1px solid var(--line); }
+  .brand { display:flex; align-items:center; gap:10px; font-weight:700; font-size:18px; white-space:nowrap; }
+  .logo { width:30px; height:30px; border-radius:8px; background:var(--accent); color:#fff; display:grid; place-items:center; font-size:15px; }
+  .brand small { display:block; font-weight:500; font-size:12px; color:var(--soft); line-height:1.1; }
+  nav { display:flex; gap:4px; flex-wrap:wrap; }
+  nav button { border:0; background:none; padding:9px 14px; border-radius:8px; cursor:pointer; color:var(--soft); font-weight:600; }
+  nav button:hover { background:var(--line2); color:var(--ink); }
+  nav button[aria-current=page] { background:var(--accent-soft); color:var(--accent); }
+  .status { margin-left:auto; display:flex; align-items:center; gap:8px; font-size:14px; color:var(--soft); white-space:nowrap; }
+  .dot { width:9px; height:9px; border-radius:50%; background:#2f9e6a; box-shadow:0 0 0 3px #d9f1e4; }
+  .dot.off { background:#c0392b; box-shadow:0 0 0 3px #f8d7d2; }
+
+  main { max-width:1320px; margin:0 auto; padding:20px 22px 60px; }
+  h2 { font-size:22px; margin:0 0 4px; } h3 { font-size:16px; margin:0 0 10px; }
+  .sub { color:var(--soft); margin:0 0 18px; }
+  .card { background:var(--card); border:1px solid var(--line); border-radius:var(--radius); box-shadow:var(--shadow); padding:18px; }
+  .stack > * + * { margin-top:16px; }
+  .toolbar { display:flex; flex-wrap:wrap; gap:12px; align-items:end; margin-bottom:16px; }
+  .field { display:flex; flex-direction:column; gap:5px; }
+  .field > span { font-size:13px; font-weight:600; color:var(--soft); }
+  .grow { flex:1 1 260px; }
+  input[type=text], input[type=search], select { border:1px solid var(--line); border-radius:8px; padding:9px 12px; background:#fff; min-height:42px; }
+  input[type=text]:focus, input[type=search]:focus, select:focus { border-color:var(--accent); }
+
+  .btn { border:1px solid var(--line); background:#fff; border-radius:8px; padding:9px 16px; min-height:42px; cursor:pointer; font-weight:600; }
+  .btn:hover { border-color:#b9c3be; }
+  .btn.primary { background:var(--accent); border-color:var(--accent); color:var(--accent-ink); }
+  .btn.primary:hover { filter:brightness(1.08); }
+  .btn.ghost { background:transparent; }
+  .btn.sm { min-height:32px; padding:4px 10px; font-size:14px; }
+  .btn.big { min-height:56px; padding:12px 26px; font-size:18px; }
+  .btn:disabled { opacity:.5; cursor:default; }
+  .file { position:relative; overflow:hidden; display:inline-flex; align-items:center; }
+  .file input { position:absolute; inset:0; opacity:0; cursor:pointer; }
+
+  .seg { display:inline-flex; background:var(--line2); border-radius:9px; padding:3px; gap:3px; flex-wrap:wrap; }
+  .seg button { border:0; background:transparent; border-radius:7px; padding:8px 14px; cursor:pointer; font-weight:600; color:var(--soft); }
+  .seg button[aria-pressed=true] { background:#fff; color:var(--ink); box-shadow:var(--shadow); }
+  .seg.stations button { padding:12px 18px; font-size:16px; }
+  .seg.stations button .n { display:inline-grid; place-items:center; width:22px; height:22px; border-radius:50%; background:var(--track); margin-right:8px; font-size:13px; }
+  .seg.stations button[aria-pressed=true] .n { background:var(--accent); color:#fff; }
+
+  .chip { display:inline-flex; align-items:center; gap:6px; padding:2px 10px 2px 4px; border-radius:20px; font-size:13px; font-weight:600; white-space:nowrap; }
+  .chip b { display:inline-grid; place-items:center; width:18px; height:18px; border-radius:50%; font-size:11px; background:rgba(255,255,255,.75); }
+  .ok { background:var(--ok); color:var(--ok-ink); } .warn { background:var(--warn); color:var(--warn-ink); }
+  .error { background:var(--error); color:var(--error-ink); } .info { background:var(--info); color:var(--info-ink); }
+  .idle { background:var(--idle); color:var(--idle-ink); }
+
+  /* progress meter: one hue, the number always printed next to it */
+  .meter { display:flex; align-items:center; gap:10px; min-width:120px; }
+  .track { flex:1; height:8px; border-radius:4px; background:var(--track); overflow:hidden; }
+  .fill { height:100%; border-radius:4px; background:var(--accent); }
+  .mtext { font-variant-numeric:tabular-nums; font-size:14px; color:var(--soft); white-space:nowrap; min-width:58px; text-align:right; }
+  .meter.full .mtext { color:var(--ok-ink); font-weight:700; }
+
+  .kpis { display:grid; grid-template-columns:repeat(auto-fit, minmax(200px, 1fr)); gap:14px; margin-bottom:18px; }
+  .kpi { background:var(--card); border:1px solid var(--line); border-radius:var(--radius); padding:14px 16px; box-shadow:var(--shadow); }
+  .klabel { font-size:13px; font-weight:600; color:var(--soft); }
+  .kval { font-size:28px; font-weight:700; font-variant-numeric:tabular-nums; margin:2px 0 8px; }
+  .kval small { font-size:16px; font-weight:600; color:var(--faint); }
+  .knote { font-size:13px; color:var(--soft); margin-top:6px; }
+  .kpi .mtext { display:none; }  /* the tile already shows the numbers */
+  td b { white-space:nowrap; }
+
+  .tablewrap { overflow:auto; border:1px solid var(--line); border-radius:var(--radius); background:#fff; }
+  table { border-collapse:collapse; width:100%; }
+  th, td { text-align:left; padding:9px 12px; border-bottom:1px solid var(--line2); vertical-align:top; }
+  th { position:sticky; top:0; background:#fafbfa; font-size:13px; color:var(--soft); white-space:nowrap; font-weight:600; z-index:1; }
+  tbody tr:last-child td { border-bottom:0; }
+  tbody tr:hover td { background:#fafcfb; }
+  td.num { font-variant-numeric:tabular-nums; white-space:nowrap; }
+  tr.clickable { cursor:pointer; } tr.sel td { background:var(--accent-soft) !important; }
+  .soft { color:var(--soft); } .small { font-size:13px; } .mono { font-family:Consolas, monospace; font-size:13px; }
+  .tick { color:var(--ok-ink); font-weight:700; } .no { color:#c3cbc7; }
+  .empty { padding:26px; text-align:center; color:var(--soft); }
+
+  /* scan screen */
+  .scan-grid { display:grid; grid-template-columns:minmax(0, 1fr) 340px; gap:18px; align-items:start; }
+  @media (max-width:980px) { .scan-grid { grid-template-columns:1fr; } }
+  #qr, #beamQr { font-size:22px; padding:14px 16px; min-height:60px; width:100%; border:2px solid var(--line); border-radius:10px; }
+  #qr:focus, #beamQr:focus { border-color:var(--accent); }
+  .scanrow { display:flex; gap:12px; margin-top:14px; }
+  .scanrow .grow { flex:1; }
+  .hint { margin-top:8px; color:var(--soft); font-size:14px; }
+  .result { border-radius:var(--radius); padding:20px 22px; border:1px solid transparent; }
+  .result.idle { background:var(--card); border-color:var(--line); color:var(--soft); }
+  .rhead { display:flex; align-items:center; gap:12px; }
+  .ricon { display:grid; place-items:center; width:38px; height:38px; border-radius:50%; background:rgba(255,255,255,.7); font-size:20px; font-weight:800; flex:none; }
+  .rtitle { font-size:26px; font-weight:800; line-height:1.15; }
+  .rmain { font-size:20px; font-weight:600; margin-top:12px; }
+  .rline { margin-top:4px; } .rmsg { margin-top:8px; font-weight:700; }
+  .result .btn { margin-top:14px; }
+  .flash { animation:flash .5s ease-out; } @keyframes flash { from { transform:scale(1.015); } to { transform:none; } }
+  .feed { list-style:none; margin:0; padding:0; }
+  .feed li { padding:9px 0; border-bottom:1px solid var(--line2); font-size:14px; }
+  .feed li:last-child { border-bottom:0; }
+  .feed .t { color:var(--faint); font-variant-numeric:tabular-nums; margin-right:6px; }
+  .feed .st { font-weight:600; }
+  .feed .undone { text-decoration:line-through; color:var(--faint); }
+
+  /* beam saw boards */
+  .boards { display:grid; grid-template-columns:repeat(auto-fill, minmax(330px, 1fr)); gap:14px; }
+  .board { background:var(--card); border:1px solid var(--line); border-radius:var(--radius); box-shadow:var(--shadow); display:flex; flex-direction:column; }
+  .board.done { background:#f7fbf8; border-color:#bfe0cb; }
+  .board header { display:flex; align-items:center; gap:12px; padding:14px 16px 10px; }
+  .bno { font-size:26px; font-weight:800; font-variant-numeric:tabular-nums; min-width:64px; }
+  .bmeta { flex:1; font-size:13px; color:var(--soft); line-height:1.3; }
+  .bstate { display:flex; flex-direction:column; align-items:flex-end; gap:4px; }
+  .blines { list-style:none; margin:0; padding:0 16px 12px; flex:1; }
+  .blines li { padding:7px 0; border-top:1px solid var(--line2); }
+  .board footer { padding:10px 16px; border-top:1px solid var(--line2); font-size:14px; color:var(--soft); display:flex; justify-content:space-between; gap:10px; }
+
+  .split { display:grid; grid-template-columns:minmax(0, 1fr); gap:18px; }
+  .row-actions { display:flex; gap:8px; align-items:center; flex-wrap:wrap; }
+  .counter { display:inline-flex; align-items:center; gap:6px; }
+  .counter .n { min-width:66px; text-align:center; font-variant-numeric:tabular-nums; font-weight:700; }
+  .counter .btn { width:40px; padding:0; font-size:20px; }
+  .msg { margin-bottom:16px; }
+  .toast { position:fixed; left:50%; bottom:24px; transform:translateX(-50%); padding:12px 18px; border-radius:10px; box-shadow:0 6px 24px rgba(0,0,0,.15); font-weight:600; z-index:20; }
+  .links { display:flex; flex-wrap:wrap; gap:8px 18px; margin:4px 0 18px; font-size:14px; }
+  .links a { color:var(--accent); font-weight:600; }
+  .section-head { display:flex; align-items:end; justify-content:space-between; gap:12px; flex-wrap:wrap; margin:26px 0 10px; }
+  .section-head h3 { margin:0; font-size:18px; }
+</style>
+</head>
+<body>
+<div class="top">
+  <div class="brand"><div class="logo" aria-hidden="true">SW</div><div>SW Tracker<small>Wood shop · Wakefit</small></div></div>
+  <nav id="nav" aria-label="Screens">
+    <button data-view="scan">Scan</button>
+    <button data-view="beam">Beam saw</button>
+    <button data-view="batches">Batches</button>
+    <button data-view="stickers">Stickers</button>
+    <button data-view="daily">Daily lists</button>
+  </nav>
+  <div class="status"><span id="dot" class="dot"></span><span id="statusText">Connecting…</span></div>
+</div>
+
+<main>
+  <!-- shared batch picker for the batch screens -->
+  <div id="batchBar" class="toolbar" hidden>
+    <label class="field"><span>Batch</span><select id="batchPick"></select></label>
+    <span id="batchInfo" class="soft small"></span>
+  </div>
+
+  <!-- ================= SCAN ================= -->
+  <section id="v-scan" hidden>
+    <div class="scan-grid">
+      <div class="stack">
+        <div class="card">
+          <div class="toolbar" style="margin:0">
+            <div class="field"><span>This scan point is</span><div id="stationSeg" class="seg stations" role="group" aria-label="Scan point"></div></div>
+            <label class="field"><span>Your name (optional)</span><input type="text" id="operator" maxlength="60" autocomplete="off"></label>
+          </div>
+          <form id="scanForm" class="scanrow">
+            <div class="grow"><input type="text" id="qr" autocomplete="off" spellcheck="false" aria-label="Scan" placeholder="Scan here"></div>
+            <button class="btn primary big">Save</button>
+          </form>
+          <div id="hint" class="hint"></div>
+        </div>
+        <div id="result" class="result idle" role="status" aria-live="polite">Ready to scan.</div>
+        <div id="boxPanel" class="card" hidden>
+          <div class="section-head" style="margin-top:0">
+            <div><h3 id="boxTitle"></h3><div id="boxSub" class="soft small"></div></div>
+            <div class="row-actions">
+              <button type="button" class="btn" id="boxForce">Pack without the rest</button>
+              <button type="button" class="btn ghost" id="boxCancel">Close box</button>
+            </div>
+          </div>
+          <div id="boxMeter"></div>
+          <div class="tablewrap" style="max-height:480px; margin-top:12px"><table id="boxTable"></table></div>
+        </div>
+        <div id="pendingBox" class="card" hidden>
+          <h3 id="pendingTitle"></h3>
+          <div class="tablewrap" style="max-height:460px"><table id="pendingTable"></table></div>
+        </div>
+      </div>
+      <aside class="card">
+        <h3>Latest scans (all devices)</h3>
+        <ol id="feed" class="feed"></ol>
+      </aside>
+    </div>
+  </section>
+
+  <!-- ================= BEAM SAW ================= -->
+  <section id="v-beam" hidden>
+    <h2>Beam saw</h2>
+    <p class="sub">Boards to cut from the uploaded list. Tap <b>Mark cut</b> when a board is done, or scan its board label.</p>
+    <div id="beamEmpty" class="card empty" hidden>No batch list loaded yet. Upload one on the Batches screen.</div>
+    <div id="beamBody">
+      <div id="beamKpis" class="kpis"></div>
+      <div class="toolbar">
+        <form id="beamForm" class="grow" style="display:flex; gap:10px">
+          <input type="text" id="beamQr" class="grow" autocomplete="off" spellcheck="false" placeholder="Scan board label (e.g. 503-B26) or type B26" aria-label="Board label">
+        </form>
+        <div class="field"><span>Show</span><div id="beamFilter" class="seg" role="group"></div></div>
+        <label class="field"><span>Find</span><input type="search" id="beamFind" placeholder="Board, part or JO" autocomplete="off"></label>
+      </div>
+      <div id="beamMsg" class="msg" hidden></div>
+      <div id="boards" class="boards"></div>
+    </div>
+  </section>
+
+  <!-- ================= BATCHES ================= -->
+  <section id="v-batches" hidden>
+    <div class="toolbar" style="justify-content:space-between">
+      <div><h2>Batches</h2><p class="sub" style="margin:0">Upload the batch file: a Beam Saw list (with HF tab) or the SW Auto Expander (with the Print sheet).</p></div>
+      <label class="btn primary file">Upload batch file (.xlsx)<input type="file" id="batchUpload" accept=".xlsx"></label>
+    </div>
+    <div id="importMsg" class="result msg" hidden role="status"></div>
+    <div id="batchEmpty" class="card empty" hidden>No batch loaded yet.</div>
+    <div id="batchBody">
+      <div id="batchKpis" class="kpis"></div>
+      <div id="batchLinks" class="links"></div>
+      <div class="section-head"><h3>JO groups</h3><input type="search" id="groupFind" placeholder="Find JO or product" autocomplete="off"></div>
+      <div class="tablewrap"><table id="groups"></table></div>
+      <div id="groupBox" hidden>
+        <div class="section-head"><h3 id="groupTitle"></h3><button class="btn sm" id="groupClose">Close</button></div>
+        <div class="tablewrap"><table id="groupParts"></table></div>
+      </div>
+      <div class="section-head"><h3>Checks on this list</h3><div id="issueFilter" class="seg" role="group"></div></div>
+      <div class="tablewrap"><table id="issues"></table></div>
+    </div>
+  </section>
+
+  <!-- ================= STICKERS ================= -->
+  <section id="v-stickers" hidden>
+    <h2>Sticker tally</h2>
+    <p class="sub">Every sticker printed by the SW Auto Expander, one by one: which are scanned, which are still pending.</p>
+    <div id="stickerEmpty" class="card empty" hidden>This batch has no sticker sheet. Upload its SW Auto Expander file (with the "Print sheet" tab) on the Batches screen.</div>
+    <div id="stickerBody">
+      <div id="stickerKpis" class="kpis"></div>
+      <div class="section-head"><h3>Per JO</h3><span class="soft small">Click a JO to list its stickers</span></div>
+      <div class="tablewrap" style="max-height:420px"><table id="stickerJobs"></table></div>
+      <div class="section-head"><h3>Stickers</h3><a id="stickerCsv" class="small">Download pending stickers (Excel)</a></div>
+      <div class="toolbar">
+        <div class="field"><span>Show</span><div id="stickerFilter" class="seg" role="group"></div></div>
+        <label class="field"><span>JO</span><select id="stickerJo"></select></label>
+        <label class="field"><span>Board</span><select id="stickerBoard"></select></label>
+        <label class="field grow"><span>Find</span><input type="search" id="stickerFind" placeholder="Part, name, size…" autocomplete="off"></label>
+      </div>
+      <div class="tablewrap" style="max-height:640px"><table id="stickerTable"></table></div>
+      <p id="stickerMore" class="soft small"></p>
+    </div>
+  </section>
+
+  <!-- ================= DAILY LISTS ================= -->
+  <section id="v-daily" hidden>
+    <div class="toolbar" style="justify-content:space-between">
+      <div><h2>Daily lists</h2><p class="sub" style="margin:0">The printed SC sheets (material, size, qty, line, FG date). Count pieces here instead of ticking with a pen.</p></div>
+      <label class="btn primary file">Upload daily list (.xlsx)<input type="file" id="dailyUpload" accept=".xlsx"></label>
+    </div>
+    <div id="dailyMsg" class="result msg" hidden role="status"></div>
+    <div id="dailyEmpty" class="card empty" hidden>No daily list loaded yet. Upload the Excel file the SC sheets are printed from.</div>
+    <div id="dailyBody">
+      <div class="toolbar">
+        <label class="field"><span>List</span><select id="dailyPick"></select></label>
+        <div class="field"><span>Show</span><div id="dailyFilter" class="seg" role="group"></div></div>
+        <label class="field grow"><span>Find</span><input type="search" id="dailyFind" placeholder="Material code or description" autocomplete="off"></label>
+        <a id="dailyCsv" class="btn ghost">Download (Excel)</a>
+        <button class="btn ghost" id="dailyHide">Hide this list</button>
+      </div>
+      <div id="dailyLines" class="kpis"></div>
+      <div class="tablewrap" style="max-height:700px"><table id="dailyTable"></table></div>
+    </div>
+  </section>
+</main>
+
+<script>
+"use strict";
+// Everything from stickers and uploaded files is put on the page as text, never as HTML.
+const $ = id => document.getElementById(id);
+function h(tag, props, ...kids) {
+  const e = document.createElement(tag);
+  for (const [k, v] of Object.entries(props || {})) {
+    if (v == null || v === false) continue;
+    if (k === "class") e.className = v;
+    else if (k === "text") e.textContent = v;
+    else if (k.startsWith("on")) e[k] = v;
+    else e.setAttribute(k, v === true ? "" : v);
+  }
+  for (const k of kids.flat(Infinity)) if (k != null && k !== false) e.append(k instanceof Node ? k : String(k));
+  return e;
+}
+const ICON = { ok: "✓", warn: "!", error: "✕", info: "i", idle: "•" };
+const chip = (text, level) => h("span", { class: "chip " + level }, h("b", { "aria-hidden": "true" }, ICON[level]), text);
+function meter(done, total) {
+  const pct = total ? Math.min(100, Math.round(done / total * 100)) : 0;
+  return h("div", { class: "meter" + (total && done >= total ? " full" : ""), title: `${done} of ${total}` },
+    h("div", { class: "track" }, h("div", { class: "fill", style: `width:${pct}%` })),
+    h("span", { class: "mtext" }, total ? `${done} / ${total}` : "–"));
+}
+function kpi(label, done, total, note) {
+  return h("div", { class: "kpi" }, h("div", { class: "klabel" }, label),
+    h("div", { class: "kval" }, String(done), total != null ? h("small", {}, ` / ${total}`) : null),
+    total != null ? meter(done, total) : null, note ? h("div", { class: "knote" }, note) : null);
+}
+function table(t, heads, rows, empty, rowProps) {
+  const head = h("thead", {}, h("tr", {}, heads.map(x => h("th", {}, x))));
+  const body = h("tbody");
+  rows.forEach((cells, i) => body.append(h("tr", rowProps ? rowProps(i) : {}, cells.map(c =>
+    c instanceof Node ? h("td", {}, c) : h("td", { class: typeof c === "number" ? "num" : "" }, c == null ? "" : String(c))))));
+  if (!rows.length) body.append(h("tr", {}, h("td", { class: "empty", colspan: heads.length }, empty || "Nothing here.")));
+  t.replaceChildren(head, body);
+}
+function seg(box, options, current, onPick) {
+  box.replaceChildren(...options.map(([value, label]) => {
+    const b = h("button", { type: "button", "aria-pressed": String(value === current) }, label);
+    b.onclick = () => { [...box.children].forEach(x => x.setAttribute("aria-pressed", String(x === b))); onPick(value); };
+    return b;
+  }));
+}
+function toast(text, level = "ok") {
+  const t = h("div", { class: "toast " + level, role: "status" }, text);
+  document.body.append(t); setTimeout(() => t.remove(), 2600);
+}
+const time = ts => (ts || "").slice(11, 16);
+const plural = (n, word) => `${n} ${word}${n === 1 ? "" : "s"}`;
+const sum = (xs, f) => xs.reduce((a, x) => a + f(x), 0);
+
+// ------------------------------------------------------------ server
+async function api(path, data) {
+  let r;
+  try {
+    r = await fetch(path, data && { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(data) });
+  } catch (e) { online(false); throw new Error("Tracker is not responding"); }
+  online(true);
+  const d = await r.json().catch(() => ({}));
+  if (!r.ok) throw new Error(d.error || "Server error " + r.status);
+  return d;
+}
+async function upload(url, file) {
+  const r = await fetch(url + "?" + new URLSearchParams({ name: file.name }),
+    { method: "POST", headers: { "Content-Type": "application/octet-stream" }, body: file });
+  const d = await r.json().catch(() => ({}));
+  if (!r.ok) throw new Error(d.error || "Server error " + r.status);
+  return d;
+}
+function online(yes) {
+  $("dot").className = "dot" + (yes ? "" : " off");
+  $("statusText").textContent = yes ? "Online" : "Not connected";
+}
+
+let audio;
+function beep(level) {
+  try {
+    audio = audio || new AudioContext();
+    const o = audio.createOscillator(), g = audio.createGain();
+    o.frequency.value = { ok: 880, warn: 440, error: 180 }[level] || 600; g.gain.value = .15;
+    o.connect(g).connect(audio.destination); o.start(); o.stop(audio.currentTime + (level === "ok" ? .12 : .5));
+  } catch (e) {}
+}
+
+// ------------------------------------------------------------ state
+const S = { info: null, view: "scan", batch: localStorage.getItem("batch"), overview: null, stickers: null,
+  beamFilter: "todo", issueFilter: "checks", stickerFilter: "all", openGroup: null, dailyList: +localStorage.getItem("dailyList") || null,
+  dailyFilter: "open", daily: null, dailyItems: [] };
+const operator = () => $("operator").value.trim();
+
+async function loadBatchList() {
+  const list = await api("/api/batches");
+  const sel = $("batchPick"); sel.replaceChildren();
+  list.forEach(b => sel.append(h("option", { value: b.batch }, `Batch ${b.batch}${b.title && !b.title.includes(b.batch) ? " · " + b.title : ""}`)));
+  if (!list.some(b => b.batch === S.batch)) S.batch = list.length ? list[0].batch : null;
+  if (S.batch) sel.value = S.batch;
+  const cur = list.find(b => b.batch === S.batch);
+  $("batchInfo").textContent = cur ? `${cur.boards_cut}/${cur.boards} boards cut · ${cur.groups_packed}/${cur.groups} JO groups packed`
+    + (cur.stickers ? ` · ${cur.stickers} stickers` : "") + ` · loaded ${cur.imported}` : "";
+  return list;
+}
+async function loadOverview() {
+  S.overview = S.batch ? await api("/api/batch?" + new URLSearchParams({ batch: S.batch })) : null;
+  return S.overview;
+}
+$("batchPick").onchange = () => { S.batch = $("batchPick").value; localStorage.setItem("batch", S.batch); S.openGroup = null; S.stickers = null; refresh(); };
+
+// ------------------------------------------------------------ scan screen
+const HINT = ["Scan the board label (e.g. 503-B26) or a part sticker.", "Scan the part sticker.",
+  "Scan the part sticker.", "Scan to pack: scan the JO (e.g. 503-18) to open its box, then scan every piece. Pieces of another JO are rejected."];
+const PACK = 3;
+let station = +localStorage.getItem("station") || 0, queue = Promise.resolve();
+function drawStations() {
+  seg($("stationSeg"), S.info.stations.map((s, i) => [i, h("span", {}, h("span", { class: "n" }, i + 1), s)]), station, v => {
+    station = v; localStorage.setItem("station", v); $("hint").textContent = HINT[v] || ""; drawBox(); $("qr").focus();
+  });
+  $("hint").textContent = HINT[station] || "";
+}
+
+// Scan to pack: the open box and its checklist.
+function setBox(box) {
+  S.box = box || null;
+  if (S.box) localStorage.setItem("openJob", S.box.job); else localStorage.removeItem("openJob");
+  drawBox();
+}
+function drawBox() {
+  const b = S.box, panel = $("boxPanel");
+  panel.hidden = !(b && station === PACK);
+  if (panel.hidden) return;
+  $("boxTitle").textContent = `Packing JO ${b.job}`;
+  $("boxSub").textContent = `${b.sku}${b.finish ? " · " + b.finish : ""} · scan every piece, then pack`;
+  $("boxMeter").replaceChildren(meter(b.done, b.total));
+  table($("boxTable"), ["", "Sticker", "Part", "Name", "Size", "Board"], b.items.map(i => [
+    i.ok ? chip("In box", "ok") : chip("Scan", "idle"), i.sticker, i.part, i.name, i.size, i.board]), "No stickers for this JO.");
+}
+$("boxCancel").onclick = () => { setBox(null); $("qr").focus(); };
+$("boxForce").onclick = async () => {
+  if (!S.box) return;
+  const left = S.box.total - S.box.done;
+  if (left && !confirm(`${left} pieces of JO ${S.box.job} were not scanned. Mark it packed anyway?`)) return;
+  try {
+    const r = await api("/api/scan", { qr: S.box.job, station: PACK, operator: operator(), force: true });
+    showResult(r); beep(r.level); setBox(null); drawFeed();
+  } catch (e) { fail(e); }
+  $("qr").focus();
+};
+function showResult(r) {
+  const box = $("result");
+  box.className = "result " + r.level + " flash";
+  const undo = r.scan_id || r.undo_item ? h("button", { class: "btn", onclick: async () => {
+    try {
+      const u = r.scan_id ? await api("/api/undo", { scan_id: r.scan_id }) : await api("/api/daily/tick", { item: r.undo_item, delta: -1, undo: true });
+      showResult({ level: "warn", title: (u.undone === false) ? "It was already undone" : "Scan undone" }); drawFeed();
+    } catch (e) { fail(e); }
+    $("qr").focus();
+  } }, "Undo this scan") : null;
+  box.replaceChildren(h("div", { class: "rhead" }, h("span", { class: "ricon", "aria-hidden": "true" }, ICON[r.level] || "•"), h("span", { class: "rtitle" }, r.title)),
+    (r.lines || []).map((t, i) => h("div", { class: i ? "rline" : "rmain" }, t)),
+    (r.messages || []).map(m => h("div", { class: "rmsg" }, m)),
+    r.raw ? h("div", { class: "rline mono" }, "Read: " + r.raw) : null, undo);
+  setTimeout(() => box.classList.remove("flash"), 600);
+  const list = r.list || [];
+  $("pendingBox").hidden = !list.length;
+  if (!list.length) return;
+  $("pendingTitle").textContent = `${r.list_title} (${list.length})`;
+  if (r.list_kind === "stickers")
+    table($("pendingTable"), ["Sticker", "Part", "Name", "Size", "Board", "Now at"], list.map(p => [p.sticker, p.part, p.name, p.size, p.board, p.at]));
+  else
+    table($("pendingTable"), ["Part", "Name", "Size", "Have", "Need", "Comes from / goes to"], list.map(p => [p.part, p.name, p.size, p.have, p.need, p.source]));
+}
+function fail(e) {
+  showResult({ level: "error", title: "NOT SAVED", messages: [String(e.message || e), "Check that the tracker is running, then scan again."] });
+  beep("error");
+}
+// A USB scanner types the code very fast, then presses Enter. Some send no Enter at all, and a QR with line
+// breaks sends Enter in the middle: wait a moment before saving, so one sticker is always one scan.
+function scannerInput(input, submit) {
+  let enterTimer = null, idleTimer = null, last = 0, fast = 0;
+  const fire = () => { clearTimeout(enterTimer); clearTimeout(idleTimer); enterTimer = idleTimer = null; fast = 0; if (input.value.trim()) submit(); };
+  input.addEventListener("keydown", e => {
+    const now = performance.now();
+    fast = now - last < 35 ? fast + 1 : 0;
+    last = now;
+    if (e.key === "Enter") {
+      e.preventDefault();
+      clearTimeout(enterTimer); clearTimeout(idleTimer);
+      input.value += " ";  // a line break inside the QR becomes a space
+      enterTimer = setTimeout(fire, 120);
+    } else if (enterTimer) {
+      clearTimeout(enterTimer); enterTimer = null;  // more is coming: still the same scan
+    }
+  });
+  input.addEventListener("input", () => {
+    clearTimeout(idleTimer);
+    if (fast >= 6 && !enterTimer) idleTimer = setTimeout(fire, 300);  // scanner without Enter
+  });
+}
+// Keep the cursor in the scan box, so a scan is never typed into nowhere.
+setInterval(() => {
+  const a = document.activeElement;
+  if (a && a !== document.body && a.tagName !== "BUTTON" && a.tagName !== "A") return;  // someone is using another field
+  if (S.view === "scan") $("qr").focus({ preventScroll: true });
+  if (S.view === "beam") $("beamQr").focus({ preventScroll: true });
+}, 1500);
+
+scannerInput($("qr"), () => $("scanForm").requestSubmit());
+scannerInput($("beamQr"), () => $("beamForm").requestSubmit());
+
+$("scanForm").onsubmit = e => {
+  e.preventDefault();
+  const qr = $("qr").value.trim(); $("qr").value = ""; $("qr").focus();
+  if (!qr) return;
+  queue = queue.then(async () => {
+    const data = { qr, station, operator: operator(), open_job: station === PACK && S.box ? S.box.job : null };
+    try {
+      const r = await api("/api/scan", data);
+      showResult(r); beep(r.level);
+      if ("open_job" in r) setBox(r.open_job ? r.box : null);
+      drawFeed();
+    } catch (err) { fail(err); }
+  });
+};
+async function drawFeed() {
+  const items = await api("/api/recent?limit=15");
+  $("feed").replaceChildren(...(items.length ? items.map(i => h("li", {},
+    h("div", {}, h("span", { class: "t" }, time(i.ts)), h("span", { class: "st" }, i.station),
+      i.warn ? [" ", chip("check", "warn")] : null, i.operator ? h("span", { class: "soft" }, " · " + i.operator) : null),
+    h("div", { class: i.undone ? "undone" : "" }, i.what))) : [h("li", { class: "soft" }, "No scans yet.")]));
+}
+
+// ------------------------------------------------------------ beam saw screen
+async function drawBeam() {
+  const b = S.overview;
+  $("beamEmpty").hidden = !!b; $("beamBody").hidden = !b;
+  if (!b) return;
+  const boards = b.boards, cut = boards.filter(x => x.cut);
+  const pieces = x => sum(x.lines, l => l.qty);
+  $("beamKpis").replaceChildren(
+    kpi("Boards cut", cut.length, boards.length),
+    kpi("Pieces cut", sum(cut, pieces), sum(boards, pieces)),
+    kpi("Stickers to put on", sum(cut, x => x.stickers), sum(boards, x => x.stickers),
+      sum(boards, x => x.stickers) ? "on the pieces of the boards already cut" : "no sticker sheet loaded for this batch"),
+    kpi("Last board cut", cut.length ? cut.map(x => x.cut).sort().slice(-1)[0].slice(11, 16) : "–", null,
+      cut.length ? "board " + cut.slice().sort((a, c) => a.cut < c.cut ? 1 : -1)[0].board : "nothing cut yet"));
+  const f = $("beamFind").value.trim().toLowerCase();
+  let list = boards.filter(x => S.beamFilter === "all" || (S.beamFilter === "cut" ? x.cut : !x.cut));
+  if (f) list = list.filter(x => [x.board, x.material, ...x.lines.map(l => `${l.part} ${l.name} ${l.full_name} ${l.grp}`)].join(" ").toLowerCase().includes(f));
+  $("boards").replaceChildren(...(list.length ? list.map(boardCard) :
+    [h("div", { class: "card empty" }, S.beamFilter === "todo" && !f ? "All boards are cut. 🎉" : "No board matches.")]));
+}
+function boardCard(x) {
+  const size = [x.length, x.width, x.thick].every(Boolean) ? `${x.length}×${x.width}×${x.thick}`
+    : [x.width ? `board width ${x.width}` : "", x.thick ? `${x.thick} mm thick` : ""].filter(Boolean).join(" · ");
+  const state = x.cut
+    ? h("div", { class: "bstate" }, chip("Cut " + time(x.cut), "ok"),
+        h("button", { class: "btn ghost sm", onclick: () => undoBoard(x) }, "Undo"))
+    : h("button", { class: "btn primary", onclick: () => markCut(x.board) }, "Mark cut");
+  return h("article", { class: "board" + (x.cut ? " done" : "") },
+    h("header", {}, h("div", { class: "bno" }, x.board),
+      h("div", { class: "bmeta" }, [x.material, size].filter(Boolean).join(" · ") || "Board",
+        h("div", {}, plural(sum(x.lines, l => l.qty), "piece") + " to cut")),
+      state),
+    h("ul", { class: "blines" }, x.lines.filter(l => l.qty).map(l => h("li", {},
+      h("div", {}, h("b", {}, `${l.qty} × `), l.name || l.part, h("span", { class: "soft small" }, `  ${l.part} · ${l.length}×${l.width}×${l.thick}`)),
+      h("div", { class: "soft small" }, `JO ${l.grp}  →  ${l.route || "no route on the list"}`),
+      l.kind === "board" ? chip("Blank: goes on as a whole board", "info") : null,
+      l.matched ? null : chip("Not in cutlist", "error")))),
+    h("footer", {}, h("span", {}, x.stickers ? plural(x.stickers, "sticker") + " to put on" : "No stickers listed"),
+      x.cut_by ? h("span", {}, "by " + x.cut_by) : null));
+}
+async function markCut(board) {
+  try {
+    const r = await api("/api/scan", { qr: `${S.batch}-${board}`, station: 0, operator: operator() });
+    toast(r.title, r.level); beep(r.level);
+  } catch (e) { toast(e.message, "error"); }
+  await refresh();
+}
+async function undoBoard(x) {
+  if (!x.cut_scan) return;
+  try { await api("/api/undo", { scan_id: x.cut_scan }); toast(`Board ${x.board} set back to not cut`, "warn"); }
+  catch (e) { toast(e.message, "error"); }
+  await refresh();
+}
+$("beamForm").onsubmit = async e => {
+  e.preventDefault();
+  let t = $("beamQr").value.trim(); $("beamQr").value = "";
+  if (!t) return;
+  if (/^b\s*\d+$/i.test(t) && S.batch) t = `${S.batch}-${t}`;  // typed just "B26"
+  const box = $("beamMsg");
+  try {
+    const r = await api("/api/scan", { qr: t, station: 0, operator: operator() });
+    box.hidden = false; box.className = "result msg " + r.level;
+    box.replaceChildren(h("div", { class: "rtitle" }, r.title), (r.lines || []).map(l => h("div", { class: "rline" }, l)), (r.messages || []).map(m => h("div", { class: "rmsg" }, m)));
+    beep(r.level);
+  } catch (err) { box.hidden = false; box.className = "result msg error"; box.textContent = err.message; beep("error"); }
+  await refresh(); $("beamQr").focus();
+};
+$("beamFind").oninput = () => drawBeam();
+
+// ------------------------------------------------------------ batches screen
+const STATUS_LEVEL = s => s === "Packed" ? "ok" : s === "Not started" ? "idle" : s.includes("missing") ? "warn" : "info";
+function drawBatches() {
+  const b = S.overview;
+  $("batchEmpty").hidden = !!b; $("batchBody").hidden = !b;
+  if (!b) return;
+  const n = l => b.issues.filter(i => i.level === l).length;
+  const st = b.stickers.total;
+  $("batchKpis").replaceChildren(
+    kpi("Boards cut", b.boards.filter(x => x.cut).length, b.boards.length),
+    st.total ? kpi("Stickers at sub assembly", st.done[2], st.total, `${st.done[0]} cut · ${st.done[1]} at QC · ${st.done[3]} packed`) : kpi("Stickers", "–", null, "No sticker sheet in this file"),
+    kpi("JO groups packed", b.groups.filter(g => g.status === "Packed").length, b.groups.length),
+    kpi("Checks", n("error") + n("warn"), null, `${plural(n("error"), "error")} · ${n("warn")} to check · ${plural(n("info"), "note")}`));
+  const q = new URLSearchParams({ batch: S.batch });
+  $("batchLinks").replaceChildren(...[["Progress (Excel)", "/api/batch.csv"], ["Checks (Excel)", "/api/issues.csv"],
+    ["Board label list (for printing)", "/api/boards.csv"], st.total ? ["All stickers (Excel)", "/api/stickers.csv"] : null]
+    .filter(Boolean).map(([t, u]) => h("a", { href: `${u}?${q}` }, t)));
+  drawGroups(); drawIssues();
+}
+function drawGroups() {
+  const f = $("groupFind").value.trim().toLowerCase();
+  const rows = S.overview.groups.filter(g => `${g.label} ${g.sku} ${g.status}`.toLowerCase().includes(f));
+  table($("groups"), ["JO", "Product", "JOs", "Beam saw", "QC", "Sub assembly", "Packed", "Status"], rows.map(g => [
+    h("b", {}, g.label), g.sku, g.units + (g.pack > 1 ? ` × ${g.pack}` : ""),
+    meter(g.cut, g.beam_need), meter(g.reached[1], g.need), meter(g.reached[2], g.need), meter(g.packed.length, g.units),
+    chip(g.status, STATUS_LEVEL(g.status))]), "No JO matches.",
+    i => ({ class: "clickable" + (rows[i].grp === S.openGroup ? " sel" : ""), tabindex: "0",
+      onclick: () => { S.openGroup = rows[i].grp; drawGroups(); drawGroup(); },
+      onkeydown: e => { if (e.key === "Enter") { S.openGroup = rows[i].grp; drawGroups(); drawGroup(); } } }));
+}
+async function drawGroup() {
+  if (!S.openGroup) { $("groupBox").hidden = true; return; }
+  const g = await api("/api/group?" + new URLSearchParams({ batch: S.batch, grp: S.openGroup }));
+  $("groupBox").hidden = false;
+  $("groupTitle").textContent = `JO ${g.label} · ${g.sku} · ${g.units} JO${g.units > 1 ? "s" : ""}${g.pack > 1 ? " × pack of " + g.pack : ""} · ${g.status}`;
+  table($("groupParts"), ["Part", "Name", "Size", "Comes from", "Boards", "Need", "Beam saw", "QC", "Sub assembly"],
+    g.parts.map(e => [e.part, e.name, e.size, e.source, e.boards.join(" "), e.need, meter(e.counts[0], e.need), meter(e.counts[1], e.need), meter(e.counts[2], e.need)]));
+}
+$("groupClose").onclick = () => { S.openGroup = null; $("groupBox").hidden = true; drawGroups(); };
+$("groupFind").oninput = () => S.overview && drawGroups();
+function drawIssues() {
+  const rows = S.overview.issues.filter(i => S.issueFilter === "all" || i.level !== "info");
+  const LABEL = { error: "Error", warn: "Check", info: "Note" };
+  table($("issues"), ["", "Where", "What"], rows.map(i => [chip(LABEL[i.level], i.level === "info" ? "info" : i.level),
+    `${i.tab || ""}${i.row_no ? " · row " + i.row_no : ""}`, i.message]), "Nothing to check.");
+}
+$("batchUpload").onchange = async () => {
+  const f = $("batchUpload").files[0]; if (!f) return;
+  const box = $("importMsg"); box.hidden = false; box.className = "result msg idle"; box.textContent = `Reading ${f.name}…`;
+  try {
+    const d = await upload("/api/import-batch", f);
+    box.className = "result msg " + (d.errors ? "warn" : "ok");
+    box.replaceChildren(h("div", { class: "rtitle" }, `Loaded batch ${d.batch}`),
+      h("div", { class: "rline" }, `${d.lines} cutting lines · ${d.boards} boards · ${d.jo_groups} JO groups (${d.jos} JOs)`
+        + (d.stickers ? ` · ${d.stickers} stickers` : "") + (d.job_list ? ` · JO list of ${d.job_list}` : "") + (d.lapping_rows ? ` · ${d.lapping_rows} lapping rows` : "")),
+      h("div", { class: "rmsg" }, `${d.errors} errors, ${d.warnings} to check. See "Checks on this list" below.`));
+    S.batch = d.batch; localStorage.setItem("batch", d.batch); S.openGroup = null; S.stickers = null;
+    await refresh();
+  } catch (e) { box.className = "result msg error"; box.textContent = "Not loaded: " + e.message; }
+  $("batchUpload").value = "";
+};
+
+// ------------------------------------------------------------ stickers screen
+async function drawStickers(reload) {
+  const b = S.overview;
+  const has = b && b.stickers.total.total;
+  $("stickerEmpty").hidden = !!has; $("stickerBody").hidden = !has;
+  if (!has) return;
+  if (reload || !S.stickers || S.stickers.batch !== S.batch) S.stickers = { batch: S.batch, rows: await api("/api/stickers?" + new URLSearchParams({ batch: S.batch })) };
+  const t = b.stickers.total, names = S.info.stations;
+  $("stickerKpis").replaceChildren(...names.map((s, i) => kpi(i === 0 ? "Cut (board or sticker scanned)" : s, t.done[i], t.total)),
+    kpi("Never scanned", S.stickers.rows.filter(r => r.at < 0).length, null, `of ${t.total} printed: no scan anywhere yet`));
+  table($("stickerJobs"), ["JO", "Product", "JO list says", "Finish", "Printed", ...names], b.stickers.jobs.map(j => [
+    h("b", {}, j.job), j.sku, j.description, j.finish, j.total, ...j.done.map(d => meter(d, j.total))]), "",
+    i => ({ class: "clickable" + (b.stickers.jobs[i].job === $("stickerJo").value ? " sel" : ""),
+      onclick: () => { $("stickerJo").value = b.stickers.jobs[i].job; drawStickers(); } }));
+  const keepJo = $("stickerJo").value, keepBoard = $("stickerBoard").value;
+  $("stickerJo").replaceChildren(h("option", { value: "" }, "All JOs"), ...b.stickers.jobs.map(j => h("option", { value: j.job }, j.job)));
+  const boards = [...new Set(S.stickers.rows.map(r => r.board).filter(Boolean))].sort((a, c) => parseInt(a.slice(1)) - parseInt(c.slice(1)));
+  $("stickerBoard").replaceChildren(h("option", { value: "" }, "All boards"), ...boards.map(x => h("option", { value: x }, x)));
+  $("stickerJo").value = keepJo; $("stickerBoard").value = keepBoard;
+  $("stickerCsv").href = "/api/stickers.csv?" + new URLSearchParams({ batch: S.batch, only: "pending" });
+  drawStickerRows();
+}
+const STICKER_FILTERS = [["all", "All"], ["none", "Not scanned yet"], ["notsa", "Not at sub assembly"], ["done", "Packed"]];
+function drawStickerRows() {
+  const jo = $("stickerJo").value, board = $("stickerBoard").value, f = $("stickerFind").value.trim().toLowerCase();
+  let rows = S.stickers.rows.filter(r => (!jo || r.job === jo) && (!board || r.board === board)
+    && (S.stickerFilter === "all" || (S.stickerFilter === "none" ? r.at < 0 : S.stickerFilter === "notsa" ? !r.done[2] : r.done[3]))
+    && (!f || `${r.part} ${r.name} ${r.size} ${r.sku} ${r.route}`.toLowerCase().includes(f)));
+  const shown = rows.slice(0, 600);
+  const tick = d => h("span", { class: d ? "tick" : "no", "aria-label": d ? "yes" : "no" }, d ? "✓" : "·");
+  table($("stickerTable"), ["Row", "Board", "JO", "Part", "Name", "Sticker", "Size", "Route", ...S.info.stations, "Last scan"],
+    shown.map(r => [r.row, r.board, r.job, r.part, r.name, `${r.piece}/${r.pieces}`, r.size, r.route, ...r.done.map(tick),
+      r.last ? `${r.last.slice(5, 16)}${r.by ? " · " + r.by : ""}` : ""]), "No sticker matches.");
+  $("stickerMore").textContent = rows.length > shown.length ? `Showing ${shown.length} of ${rows.length}. Narrow it with the filters, or download the Excel.` : `${rows.length} stickers`;
+}
+$("stickerJo").onchange = () => drawStickers();
+$("stickerBoard").onchange = () => drawStickerRows();
+$("stickerFind").oninput = () => drawStickerRows();
+
+// ------------------------------------------------------------ daily lists
+async function drawDaily() {
+  const lists = await api("/api/daily");
+  S.daily = lists;
+  $("dailyEmpty").hidden = !!lists.length; $("dailyBody").hidden = !lists.length;
+  if (!lists.length) return;
+  if (!lists.some(l => l.id === S.dailyList)) S.dailyList = lists[0].id;
+  $("dailyPick").replaceChildren(...lists.map(l => h("option", { value: l.id }, `${l.name} · ${l.rows_done}/${l.rows} rows done`)));
+  $("dailyPick").value = S.dailyList;
+  const cur = lists.find(l => l.id === S.dailyList);
+  $("dailyLines").replaceChildren(kpi("Rows complete", cur.rows_done, cur.rows, cur.dates.length ? "FG date " + cur.dates.join(", ") : ""),
+    ...cur.lines.map(l => kpi(`Line ${l.line}`, l.rows_done, l.rows, `${l.done} of ${l.need} pieces`)));
+  $("dailyCsv").href = "/api/daily.csv?" + new URLSearchParams({ list: S.dailyList });
+  S.dailyItems = await api("/api/daily/items?" + new URLSearchParams({ list: S.dailyList }));
+  drawDailyRows();
+}
+function drawDailyRows() {
+  const f = $("dailyFind").value.trim().toLowerCase();
+  const rows = S.dailyItems.filter(i => (S.dailyFilter === "all" || (S.dailyFilter === "open" ? !i.complete : i.complete))
+    && (!f || `${i.code} ${i.description} ${i.line}`.toLowerCase().includes(f)));
+  table($("dailyTable"), ["Material", "Description", "Size", "Finish", "Line", "FG date", "Qty", "Done", ""], rows.map(i => [
+    h("span", { class: "mono" }, i.code), i.description, [i.length, i.width, i.thick].filter(Boolean).join("×"), i.finish, i.line, i.fg_date, i.qty_text,
+    h("div", { class: "counter" },
+      h("button", { class: "btn", "aria-label": "One less", disabled: i.done <= 0, onclick: () => tickItem(i, -1) }, "−"),
+      h("span", { class: "n" }, `${i.done} / ${i.need}`),
+      h("button", { class: "btn", "aria-label": "One more", disabled: i.complete, onclick: () => tickItem(i, 1) }, "+")),
+    i.complete ? chip("Done", "ok") : i.done ? chip("Started", "info") : chip("Open", "idle")]),
+    S.dailyFilter === "open" && !f ? "Every row on this list is done." : "No row matches.");
+}
+async function tickItem(item, delta) {
+  try {
+    const n = await api("/api/daily/tick", { item: item.id, delta, operator: operator() });
+    Object.assign(item, n); drawDailyRows();
+    clearTimeout(tickItem.t); tickItem.t = setTimeout(() => drawDaily().catch(() => {}), 700);
+  } catch (e) { toast(e.message, "error"); }
+}
+$("dailyPick").onchange = () => { S.dailyList = +$("dailyPick").value; localStorage.setItem("dailyList", S.dailyList); drawDaily().catch(() => {}); };
+$("dailyFind").oninput = () => drawDailyRows();
+$("dailyHide").onclick = async () => {
+  const cur = (S.daily || []).find(l => l.id === S.dailyList);
+  if (!cur || !confirm(`Hide the list "${cur.name}"? Its counts are kept; it just leaves this screen.`)) return;
+  await api("/api/daily/hide", { list: cur.id, hidden: true }); S.dailyList = null; drawDaily().catch(() => {});
+};
+$("dailyUpload").onchange = async () => {
+  const f = $("dailyUpload").files[0]; if (!f) return;
+  const box = $("dailyMsg"); box.hidden = false; box.className = "result msg idle"; box.textContent = `Reading ${f.name}…`;
+  try {
+    const d = await upload("/api/daily/import", f);
+    box.className = "result msg ok";
+    box.replaceChildren(h("div", { class: "rtitle" }, `Loaded "${d.name}"`),
+      h("div", { class: "rline" }, `${d.rows} rows · lines ${d.lines.join(", ") || "–"} · FG date ${d.dates.join(", ") || "–"}`));
+    S.dailyList = d.list; localStorage.setItem("dailyList", d.list); await drawDaily();
+  } catch (e) { box.className = "result msg error"; box.textContent = "Not loaded: " + e.message; }
+  $("dailyUpload").value = "";
+};
+
+// ------------------------------------------------------------ screens
+const VIEWS = ["scan", "beam", "batches", "stickers", "daily"];
+function show(view) {
+  if (!VIEWS.includes(view)) view = "scan";
+  S.view = view;
+  VIEWS.forEach(v => $("v-" + v).hidden = v !== view);
+  document.querySelectorAll("#nav button").forEach(b => {
+    if (b.dataset.view === view) b.setAttribute("aria-current", "page"); else b.removeAttribute("aria-current");
+  });
+  $("batchBar").hidden = !["beam", "batches", "stickers"].includes(view);
+  if (location.hash.slice(1) !== view) history.replaceState(null, "", "#" + view);
+  refresh(true);
+  if (view === "scan") setTimeout(() => $("qr").focus(), 0);
+  if (view === "beam") setTimeout(() => $("beamQr").focus(), 0);
+}
+document.querySelectorAll("#nav button").forEach(b => b.onclick = () => show(b.dataset.view));
+window.onhashchange = () => show(location.hash.slice(1));
+
+let busy = false;
+async function refresh(force) {
+  if (busy && !force) return;
+  busy = true;
+  try {
+    if (S.view === "scan") await drawFeed();
+    else if (S.view === "daily") await drawDaily();
+    else {
+      await loadBatchList(); await loadOverview();
+      if (S.view === "beam") await drawBeam();
+      if (S.view === "batches") { drawBatches(); if (S.openGroup) await drawGroup(); }
+      if (S.view === "stickers") await drawStickers(true);
+    }
+  } catch (e) { console.error(e); }
+  busy = false;
+}
+// Keep screens current while people scan on other devices (not while typing in a search box).
+setInterval(() => { if (!document.hidden && !(document.activeElement && document.activeElement.type === "search")) refresh(); }, 8000);
+
+(async () => {
+  try {
+    S.info = await api("/api/info");
+    drawStations();
+    seg($("beamFilter"), [["todo", "To cut"], ["cut", "Cut"], ["all", "All"]], S.beamFilter, v => { S.beamFilter = v; drawBeam(); });
+    seg($("issueFilter"), [["checks", "Errors & checks"], ["all", "With notes"]], S.issueFilter, v => { S.issueFilter = v; drawIssues(); });
+    seg($("stickerFilter"), STICKER_FILTERS, S.stickerFilter, v => { S.stickerFilter = v; drawStickerRows(); });
+    seg($("dailyFilter"), [["open", "Open"], ["done", "Done"], ["all", "All"]], S.dailyFilter, v => { S.dailyFilter = v; drawDailyRows(); });
+    const openJob = localStorage.getItem("openJob");  // a box left open survives a page reload
+    if (openJob) api("/api/box?" + new URLSearchParams({ job: openJob })).then(setBox).catch(() => setBox(null));
+    $("operator").value = localStorage.getItem("operator") || "";
+    $("operator").onchange = () => localStorage.setItem("operator", operator());
+    show(location.hash.slice(1) || "scan");
+  } catch (e) { online(false); fail(e); }
+})();
+</script>
+</body>
+</html>
